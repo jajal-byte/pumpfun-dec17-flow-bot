@@ -1,5 +1,5 @@
 // Pump.fun 6H Paper Sprint (Dec 17) — Deterministic Flow Momentum Bot
-// Runtime: Node.js (native TypeScript stripping), zero imports.
+// Runtime: Node.js (native TypeScript type stripping), zero imports.
 // Protocol: agent-fun/replay/v2 NDJSON over stdin/stdout.
 
 // ============================================================================
@@ -116,7 +116,7 @@ function toNum(value: unknown, fallback: number = 0): number {
 function normalizeTimestampSec(raw: unknown): number {
   const n = toNum(raw, 0);
   if (n <= 0) return 0;
-  // Normalize millisecond timestamps (>= 1e11) to whole seconds.
+  // Normalize millisecond timestamps (>= 1e11) to integer seconds.
   return n >= 1e11 ? Math.floor(n / 1000) : Math.floor(n);
 }
 
@@ -240,12 +240,17 @@ function handleHello(msg: Record<string, any>): void {
   const c = msg.caps;
   if (c && typeof c === "object") {
     if (c.max_open_positions !== undefined) {
-      caps.maxOpenPositions = Math.max(0, Math.trunc(toNum(c.max_open_positions, caps.maxOpenPositions)));
+      caps.maxOpenPositions = Math.max(
+        0,
+        Math.trunc(toNum(c.max_open_positions, caps.maxOpenPositions)),
+      );
     }
     if (c.max_order_bps_of_real_reserve !== undefined) {
       caps.maxOrderBpsOfRealReserve = Math.max(
         0,
-        Math.trunc(toNum(c.max_order_bps_of_real_reserve, caps.maxOrderBpsOfRealReserve)),
+        Math.trunc(
+          toNum(c.max_order_bps_of_real_reserve, caps.maxOrderBpsOfRealReserve),
+        ),
       );
     }
     if (c.max_orders_per_batch !== undefined) {
@@ -368,7 +373,7 @@ function handleFills(fills: unknown): void {
         boughtMints.add(mint);
         entryTimeByMint.set(mint, nowSec);
       } else {
-        // Failed buy: release entry/probe marks.
+        // Failed buy: release entry and probe marks.
         enteredMints.delete(mint);
         probeMints.delete(mint);
         entryTimeByMint.delete(mint);
@@ -376,7 +381,7 @@ function handleFills(fills: unknown): void {
     } else if (side === "sell") {
       pendingSells.delete(mint);
       if (status === "filled") {
-        // Filled sell: clear active entry timestamp and probe flag (enteredMints stays permanent).
+        // Filled sell: clear active entry timestamp and probe flag (enteredMints remains permanent).
         entryTimeByMint.delete(mint);
         probeMints.delete(mint);
       }
@@ -417,7 +422,7 @@ function handleAccount(account: unknown): void {
 }
 
 // ============================================================================
-// Strategy Decisions: Exits & Entries
+// Strategy Decisions: Exits, Entries & Probes
 // ============================================================================
 
 function getFreeCashLamports(): bigint {
@@ -470,7 +475,7 @@ function evaluateExits(orders: Order[]): void {
       }
     }
 
-    // (c) Max hold duration (>= 1800 seconds since entry).
+    // (c) Max hold time (>= 1800 seconds since entry).
     if (!shouldSell) {
       const entrySec = entryTimeByMint.get(mint);
       if (
@@ -559,7 +564,7 @@ function evaluateEntries(tradedThisBatch: Set<string>, orders: Order[]): void {
     candidates.push({ mint, momentum, ms });
   }
 
-  // Rank candidates by momentum descending, then mint ascending tiebreak.
+  // Rank candidates by momentum descending, with mint ascending tiebreak.
   candidates.sort((a, b) => {
     if (b.momentum !== a.momentum) return b.momentum - a.momentum;
     return compareStrings(a.mint, b.mint);
